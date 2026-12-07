@@ -1,0 +1,24 @@
+name: flyrank-capstone-metering-billing
+version: 1.0.0
+stack: nodejs-express-postgres-razorpay-india
+run: npm start
+seed: npm run seed
+test: npm test
+base_url: http://localhost:3000
+health: GET /health
+endpoints:
+  - method: GET
+    path: /health
+    description: Service and database readiness check
+  - method: POST
+    path: /generate
+    description: Metered billable endpoint with idempotency, quota checks, and integer cost math
+  - method: GET
+    path: /usage
+    description: Monthly usage and cost rollup scoped by X-Tenant-Id
+  - method: POST
+    path: /billing/checkout
+    description: Create a Razorpay Test Mode subscription checkout session
+  - method: POST
+    path: /webhooks/razorpay
+    description: Signature-verified, deduplicated Razorpay subscription webhook handler
