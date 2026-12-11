@@ -6,6 +6,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 COPY migrations ./migrations
+COPY public ./public
 COPY src ./src
 
 EXPOSE 3000

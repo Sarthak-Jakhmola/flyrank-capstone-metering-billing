@@ -32,6 +32,8 @@ function createRazorpayService({ db, repos }) {
   }
 
   return {
+    isLiveTestKeysConfigured,
+
     async createCheckoutSession({ tenantId, planId = 'pro' }) {
       const tenant = await repos.getTenantReadOnly(tenantId);
       if (!tenant) {

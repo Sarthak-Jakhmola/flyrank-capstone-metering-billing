@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Usage Metering &amp; Billing Engine</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div>
+        <h1>Usage Metering &amp; Billing Engine</h1>
+        <p class="subtitle">Idempotent Metering &middot; Quota Boundaries &middot; Integer Micro-INR Math &middot; Razorpay Test Mode (India)</p>
+      </div>
+      <div class="topbar-controls">
+        <span id="health-badge" class="badge badge-neutral">Checking health...</span>
+        <label class="tenant-picker">
+          <span>Tenant:</span>
+          <select id="tenant-select">
+            <option value="tenant_free">tenant_free (Free)</option>
+            <option value="tenant_pro">tenant_pro (Pro)</option>
+            <option value="tenant_lapsed">tenant_lapsed (past_due)</option>
+          </select>
+        </label>
+        <button id="refresh-btn" class="btn btn-secondary" type="button">Refresh</button>
+      </div>
+    </header>
+
+    <section class="summary-grid">
+      <div class="card">
+        <div class="card-label">Active Plan &amp; Status</div>
+        <div class="plan-row">
+          <span id="plan-name" class="metric-value">—</span>
+          <span id="tenant-status" class="badge badge-neutral">—</span>
+        </div>
+        <p id="tenant-meta" class="muted">Select a tenant to inspect limits</p>
+      </div>
+
+      <div class="card">
+        <div class="card-label">API Calls (Monthly Quota)</div>
+        <div class="metric-value"><span id="api-used">0</span> <span class="metric-sub">/ <span id="api-limit">0</span></span></div>
+        <div class="progress-track">
+          <div id="api-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <p id="api-remaining" class="muted">Remaining: 0</p>
+      </div>
+
+      <div class="card">
+        <div class="card-label">AI Tokens (Monthly Quota)</div>
+        <div class="metric-value"><span id="tokens-used">0</span> <span class="metric-sub">/ <span id="tokens-limit">0</span></span></div>
+        <div class="progress-track">
+          <div id="tokens-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <p id="tokens-breakdown" class="muted">Input: 0 &middot; Cached: 0 &middot; Output: 0 &middot; Reasoning: 0</p>
+      </div>
+
+      <div class="card">
+        <div class="card-label">Accrued Cost (Integer Micro-INR)</div>
+        <div class="metric-value">&#8377;<span id="cost-inr">0.000000</span></div>
+        <p class="muted"><span id="cost-paise">0</span> paise &middot; <span id="cost-micros">0</span> micro-INR</p>
+      </div>
+    </section>
+
+    <section class="workspace-grid">
+      <div class="card">
+        <h2>1. Metered Request &amp; Idempotency (<code>POST /generate</code>)</h2>
+        <form id="generate-form" class="form-grid">
+          <label class="full-width">
+            Prompt
+            <input id="prompt-input" type="text" value="Summarize monthly SEO audit" required />
+          </label>
+          <label class="full-width">
+            Idempotency-Key
+            <div class="inline-group">
+              <input id="idem-input" type="text" required />
+              <button id="new-key-btn" class="btn btn-secondary" type="button">New Key</button>
+            </div>
+          </label>
+          <label>
+            API Calls
+            <input id="api-calls-input" type="number" min="1" value="1" required />
+          </label>
+          <label>
+            Fresh Input Tokens (25 &mu;/tok)
+            <input id="input-tokens-input" type="number" min="0" value="1000" required />
+          </label>
+          <label>
+            Cached Input Tokens (5 &mu;/tok)
+            <input id="cached-tokens-input" type="number" min="0" value="1000" required />
+          </label>
+          <label>
+            Output Tokens (100 &mu;/tok)
+            <input id="output-tokens-input" type="number" min="0" value="500" required />
+          </label>
+          <label>
+            Reasoning Tokens (100 &mu;/tok)
+            <input id="reasoning-tokens-input" type="number" min="0" value="500" required />
+          </label>
+          <div class="actions full-width">
+            <button class="btn btn-primary" type="submit">Send Request</button>
+            <button id="retry-same-btn" class="btn btn-accent" type="button">Retry Same Key (Idempotency)</button>
+            <button id="preset-boundary-btn" class="btn btn-secondary" type="button">Preset: 999 Calls (Boundary)</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>2. Razorpay Checkout &amp; Webhook Sync</h2>
+        <p class="muted">
+          Demonstrates India Razorpay Test Mode checkout (<code>POST /billing/checkout</code>) and HMAC-SHA256 verified webhooks (<code>POST /webhooks/razorpay</code>).
+        </p>
+        <div class="stack-actions">
+          <button id="checkout-btn" class="btn btn-primary" type="button">Create Razorpay Pro Checkout</button>
+          <button id="webhook-activate-btn" class="btn btn-accent" type="button">Simulate Signed Webhook: Activate Pro</button>
+          <button id="webhook-replay-btn" class="btn btn-secondary" type="button">Replay Same Webhook (Deduplicate)</button>
+          <button id="webhook-forged-btn" class="btn btn-danger" type="button">Send Forged Webhook Signature (400)</button>
+          <button id="webhook-cancel-btn" class="btn btn-secondary" type="button">Simulate Signed Webhook: Cancel to Free</button>
+        </div>
+        <div id="checkout-info" class="info-box">No checkout session created yet.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="response-header">
+        <h2>Latest API Response</h2>
+        <span id="response-status" class="badge badge-neutral">Waiting for request</span>
+      </div>
+      <pre id="response-output">Click any action above to inspect live API responses.</pre>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

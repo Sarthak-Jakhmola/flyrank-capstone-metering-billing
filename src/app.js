@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const { createRepositories } = require('./db/repositories');
 const { createMeterService } = require('./services/meterService');
@@ -33,7 +34,9 @@ function createApp(db, options = {}) {
     return next(err);
   });
 
-  app.get('/', (req, res) => {
+  app.use(express.static(path.join(__dirname, '..', 'public')));
+
+  app.get('/api', (req, res) => {
     res.status(200).json({
       name: 'Usage Metering & Billing Engine',
       version: '1.0.0',
