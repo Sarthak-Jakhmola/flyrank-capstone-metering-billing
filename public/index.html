@@ -3,132 +3,187 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Usage Metering &amp; Billing Engine</title>
+  <title>Metering &amp; Billing Console</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <div class="container">
-    <header class="topbar">
-      <div>
-        <h1>Usage Metering &amp; Billing Engine</h1>
-        <p class="subtitle">Idempotent Metering &middot; Quota Boundaries &middot; Integer Micro-INR Math &middot; Razorpay Test Mode (India)</p>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-title">billing-engine</span>
+        <span class="brand-meta">Razorpay Test Mode &middot; Integer Micro-INR</span>
       </div>
       <div class="topbar-controls">
-        <span id="health-badge" class="badge badge-neutral">Checking health...</span>
-        <label class="tenant-picker">
-          <span>Tenant:</span>
+        <span id="health-badge" class="pill pill-neutral">Health: checking</span>
+        <label class="field-inline" for="tenant-select">
+          <span>Tenant</span>
           <select id="tenant-select">
             <option value="tenant_free">tenant_free (Free)</option>
             <option value="tenant_pro">tenant_pro (Pro)</option>
             <option value="tenant_lapsed">tenant_lapsed (past_due)</option>
           </select>
         </label>
-        <button id="refresh-btn" class="btn btn-secondary" type="button">Refresh</button>
+        <button id="refresh-btn" class="btn btn-outline" type="button">Refresh</button>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <section class="summary-grid">
-      <div class="card">
-        <div class="card-label">Active Plan &amp; Status</div>
-        <div class="plan-row">
-          <span id="plan-name" class="metric-value">—</span>
-          <span id="tenant-status" class="badge badge-neutral">—</span>
+  <main class="shell">
+    <section class="ledger-strip" aria-label="Tenant usage ledger">
+      <div class="ledger-cell">
+        <div class="cell-label">Subscription</div>
+        <div class="cell-main">
+          <span id="plan-name" class="mono-strong">--</span>
+          <span id="tenant-status" class="pill pill-neutral">--</span>
         </div>
-        <p id="tenant-meta" class="muted">Select a tenant to inspect limits</p>
+        <div id="tenant-meta" class="cell-sub">Loading tenant...</div>
       </div>
 
-      <div class="card">
-        <div class="card-label">API Calls (Monthly Quota)</div>
-        <div class="metric-value"><span id="api-used">0</span> <span class="metric-sub">/ <span id="api-limit">0</span></span></div>
-        <div class="progress-track">
-          <div id="api-bar" class="progress-fill" style="width: 0%"></div>
+      <div class="ledger-cell">
+        <div class="cell-label">API Calls (Monthly Quota)</div>
+        <div class="cell-main mono-nums">
+          <span id="api-used">0</span>
+          <span class="cell-denom">/ <span id="api-limit">0</span></span>
         </div>
-        <p id="api-remaining" class="muted">Remaining: 0</p>
+        <div class="meter-track"><div id="api-bar" class="meter-fill"></div></div>
+        <div id="api-remaining" class="cell-sub mono-nums">Remaining: 0</div>
       </div>
 
-      <div class="card">
-        <div class="card-label">AI Tokens (Monthly Quota)</div>
-        <div class="metric-value"><span id="tokens-used">0</span> <span class="metric-sub">/ <span id="tokens-limit">0</span></span></div>
-        <div class="progress-track">
-          <div id="tokens-bar" class="progress-fill" style="width: 0%"></div>
+      <div class="ledger-cell">
+        <div class="cell-label">AI Tokens (Monthly Quota)</div>
+        <div class="cell-main mono-nums">
+          <span id="tokens-used">0</span>
+          <span class="cell-denom">/ <span id="tokens-limit">0</span></span>
         </div>
-        <p id="tokens-breakdown" class="muted">Input: 0 &middot; Cached: 0 &middot; Output: 0 &middot; Reasoning: 0</p>
+        <div class="meter-track"><div id="tokens-bar" class="meter-fill"></div></div>
+        <div id="tokens-breakdown" class="cell-sub mono-nums">in: 0 &middot; cached: 0 &middot; out: 0 &middot; reason: 0</div>
       </div>
 
-      <div class="card">
-        <div class="card-label">Accrued Cost (Integer Micro-INR)</div>
-        <div class="metric-value">&#8377;<span id="cost-inr">0.000000</span></div>
-        <p class="muted"><span id="cost-paise">0</span> paise &middot; <span id="cost-micros">0</span> micro-INR</p>
+      <div class="ledger-cell">
+        <div class="cell-label">Accrued Cost</div>
+        <div class="cell-main mono-nums">INR <span id="cost-inr">0.000000</span></div>
+        <div class="cell-sub mono-nums">
+          <span id="cost-paise">0</span> paise &middot; <span id="cost-micros">0</span> micro-INR
+        </div>
       </div>
     </section>
 
-    <section class="workspace-grid">
-      <div class="card">
-        <h2>1. Metered Request &amp; Idempotency (<code>POST /generate</code>)</h2>
-        <form id="generate-form" class="form-grid">
-          <label class="full-width">
-            Prompt
+    <section class="workbench">
+      <div class="pane">
+        <div class="pane-head">
+          <h2>Metering &amp; Quota Request</h2>
+          <code class="endpoint-tag">POST /generate</code>
+        </div>
+
+        <form id="generate-form" class="form-layout">
+          <label class="field span-2">
+            <span>Prompt</span>
             <input id="prompt-input" type="text" value="Summarize monthly SEO audit" required />
           </label>
-          <label class="full-width">
-            Idempotency-Key
-            <div class="inline-group">
-              <input id="idem-input" type="text" required />
-              <button id="new-key-btn" class="btn btn-secondary" type="button">New Key</button>
+
+          <label class="field span-2">
+            <span>Idempotency-Key</span>
+            <div class="input-row">
+              <input id="idem-input" class="mono-input" type="text" required />
+              <button id="new-key-btn" class="btn btn-outline" type="button">New Key</button>
             </div>
           </label>
-          <label>
-            API Calls
-            <input id="api-calls-input" type="number" min="1" value="1" required />
+
+          <label class="field">
+            <span>API Calls (500 micro-INR each)</span>
+            <input id="api-calls-input" class="mono-input" type="number" min="1" value="1" required />
           </label>
-          <label>
-            Fresh Input Tokens (25 &mu;/tok)
-            <input id="input-tokens-input" type="number" min="0" value="1000" required />
+
+          <label class="field">
+            <span>Fresh Input Tokens (25 micro-INR/tok)</span>
+            <input id="input-tokens-input" class="mono-input" type="number" min="0" value="1000" required />
           </label>
-          <label>
-            Cached Input Tokens (5 &mu;/tok)
-            <input id="cached-tokens-input" type="number" min="0" value="1000" required />
+
+          <label class="field">
+            <span>Cached Input Tokens (5 micro-INR/tok)</span>
+            <input id="cached-tokens-input" class="mono-input" type="number" min="0" value="1000" required />
           </label>
-          <label>
-            Output Tokens (100 &mu;/tok)
-            <input id="output-tokens-input" type="number" min="0" value="500" required />
+
+          <label class="field">
+            <span>Output Tokens (100 micro-INR/tok)</span>
+            <input id="output-tokens-input" class="mono-input" type="number" min="0" value="500" required />
           </label>
-          <label>
-            Reasoning Tokens (100 &mu;/tok)
-            <input id="reasoning-tokens-input" type="number" min="0" value="500" required />
+
+          <label class="field">
+            <span>Reasoning Tokens (100 micro-INR/tok)</span>
+            <input id="reasoning-tokens-input" class="mono-input" type="number" min="0" value="500" required />
           </label>
-          <div class="actions full-width">
-            <button class="btn btn-primary" type="submit">Send Request</button>
-            <button id="retry-same-btn" class="btn btn-accent" type="button">Retry Same Key (Idempotency)</button>
-            <button id="preset-boundary-btn" class="btn btn-secondary" type="button">Preset: 999 Calls (Boundary)</button>
+
+          <div class="field preview-box">
+            <span>Expected Cost (Formula Check)</span>
+            <div id="cost-preview" class="mono-nums preview-value">130,500 micro-INR (INR 0.130500)</div>
+          </div>
+
+          <div class="button-bar span-2">
+            <button class="btn btn-solid" type="submit">Send Request</button>
+            <button id="retry-same-btn" class="btn btn-outline" type="button">Retry Same Key</button>
+            <button id="preset-boundary-btn" class="btn btn-outline" type="button">Fill 999 Calls</button>
           </div>
         </form>
       </div>
 
-      <div class="card">
-        <h2>2. Razorpay Checkout &amp; Webhook Sync</h2>
-        <p class="muted">
-          Demonstrates India Razorpay Test Mode checkout (<code>POST /billing/checkout</code>) and HMAC-SHA256 verified webhooks (<code>POST /webhooks/razorpay</code>).
-        </p>
-        <div class="stack-actions">
-          <button id="checkout-btn" class="btn btn-primary" type="button">Create Razorpay Pro Checkout</button>
-          <button id="webhook-activate-btn" class="btn btn-accent" type="button">Simulate Signed Webhook: Activate Pro</button>
-          <button id="webhook-replay-btn" class="btn btn-secondary" type="button">Replay Same Webhook (Deduplicate)</button>
-          <button id="webhook-forged-btn" class="btn btn-danger" type="button">Send Forged Webhook Signature (400)</button>
-          <button id="webhook-cancel-btn" class="btn btn-secondary" type="button">Simulate Signed Webhook: Cancel to Free</button>
+      <div class="pane">
+        <div class="pane-head">
+          <h2>Razorpay Checkout &amp; Webhooks</h2>
+          <code class="endpoint-tag">POST /webhooks/razorpay</code>
         </div>
-        <div id="checkout-info" class="info-box">No checkout session created yet.</div>
+
+        <p class="pane-note">
+          Creates a Razorpay Test Mode subscription session and sends HMAC-SHA256 signed or forged webhook payloads to verify signature checks and deduplication.
+        </p>
+
+        <div class="action-list">
+          <button id="checkout-btn" class="btn btn-solid" type="button">Create Razorpay Pro Checkout</button>
+          <button id="webhook-activate-btn" class="btn btn-outline" type="button">Send Signed Webhook: subscription.activated (Pro)</button>
+          <button id="webhook-replay-btn" class="btn btn-outline" type="button">Replay Same Event ID (Deduplicate)</button>
+          <button id="webhook-forged-btn" class="btn btn-danger-outline" type="button">Send Forged Signature (Expect 400)</button>
+          <button id="webhook-cancel-btn" class="btn btn-outline" type="button">Send Signed Webhook: subscription.cancelled (Free)</button>
+        </div>
+
+        <div id="checkout-info" class="session-box mono-nums">No checkout session created in this session.</div>
       </div>
     </section>
 
-    <section class="card">
-      <div class="response-header">
-        <h2>Latest API Response</h2>
-        <span id="response-status" class="badge badge-neutral">Waiting for request</span>
+    <section class="inspector-grid">
+      <div class="pane">
+        <div class="pane-head">
+          <h2>Response Payload</h2>
+          <span id="response-status" class="pill pill-neutral">No request sent</span>
+        </div>
+        <pre id="response-output">Execute an operation above to inspect the server response.</pre>
       </div>
-      <pre id="response-output">Click any action above to inspect live API responses.</pre>
+
+      <div class="pane">
+        <div class="pane-head">
+          <h2>Request Audit Log</h2>
+          <button id="clear-log-btn" class="btn btn-outline btn-sm" type="button">Clear</button>
+        </div>
+        <div class="table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Endpoint</th>
+                <th>Status</th>
+                <th>Duration</th>
+                <th>Outcome</th>
+              </tr>
+            </thead>
+            <tbody id="audit-body">
+              <tr>
+                <td colspan="5" class="empty-row">No requests recorded yet.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </section>
-  </div>
+  </main>
 
   <script src="/app.js"></script>
 </body>

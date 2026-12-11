@@ -31,6 +31,7 @@ const inputTokensInput = document.getElementById('input-tokens-input');
 const cachedTokensInput = document.getElementById('cached-tokens-input');
 const outputTokensInput = document.getElementById('output-tokens-input');
 const reasoningTokensInput = document.getElementById('reasoning-tokens-input');
+const costPreviewEl = document.getElementById('cost-preview');
 
 const checkoutBtn = document.getElementById('checkout-btn');
 const webhookActivateBtn = document.getElementById('webhook-activate-btn');
@@ -41,12 +42,38 @@ const checkoutInfoEl = document.getElementById('checkout-info');
 
 const responseStatusEl = document.getElementById('response-status');
 const responseOutputEl = document.getElementById('response-output');
+const auditBodyEl = document.getElementById('audit-body');
+const clearLogBtn = document.getElementById('clear-log-btn');
 
 let lastWebhookEventId = `evt_demo_${Date.now()}`;
 let lastSubscriptionId = null;
+const auditRows = [];
 
 function generateIdempotencyKey() {
   return `req_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatMicrosToInr(micros) {
+  const safe = Math.max(0, Math.trunc(micros));
+  const whole = Math.floor(safe / 1000000);
+  const frac = String(safe % 1000000).padStart(6, '0');
+  return `${whole}.${frac}`;
+}
+
+function updateCostPreview() {
+  const apiCalls = Math.max(0, Math.trunc(Number(apiCallsInput.value) || 0));
+  const inputTok = Math.max(0, Math.trunc(Number(inputTokensInput.value) || 0));
+  const cachedTok = Math.max(0, Math.trunc(Number(cachedTokensInput.value) || 0));
+  const outputTok = Math.max(0, Math.trunc(Number(outputTokensInput.value) || 0));
+  const reasonTok = Math.max(0, Math.trunc(Number(reasoningTokensInput.value) || 0));
+
+  const micros =
+    apiCalls * 500 +
+    inputTok * 25 +
+    cachedTok * 5 +
+    (outputTok + reasonTok) * 100;
+
+  costPreviewEl.textContent = `${micros.toLocaleString()} micro-INR (INR ${formatMicrosToInr(micros)})`;
 }
 
 function setProgressBar(el, used, limit) {
@@ -60,16 +87,49 @@ function setProgressBar(el, used, limit) {
   }
 }
 
-function showResponse(status, body, extraNote = '') {
-  responseStatusEl.textContent = `HTTP ${status}${extraNote ? ` · ${extraNote}` : ''}`;
-  responseStatusEl.className = 'badge ';
-  if (status >= 200 && status < 300) {
-    responseStatusEl.className += 'badge-ok';
-  } else if (status >= 400 && status < 500) {
-    responseStatusEl.className += 'badge-warn';
-  } else {
-    responseStatusEl.className += 'badge-err';
+function statusPillClass(status) {
+  if (status >= 200 && status < 300) return 'pill-ok';
+  if (status >= 400 && status < 500) return 'pill-warn';
+  return 'pill-err';
+}
+
+function appendAuditRow({ endpoint, status, durationMs, outcome }) {
+  const now = new Date().toTimeString().slice(0, 8);
+  auditRows.unshift({ time: now, endpoint, status, durationMs, outcome });
+  if (auditRows.length > 12) {
+    auditRows.pop();
   }
+
+  auditBodyEl.innerHTML = '';
+  for (const row of auditRows) {
+    const tr = document.createElement('tr');
+
+    const timeTd = document.createElement('td');
+    timeTd.textContent = row.time;
+
+    const epTd = document.createElement('td');
+    epTd.textContent = row.endpoint;
+
+    const statusTd = document.createElement('td');
+    const badge = document.createElement('span');
+    badge.className = `pill ${statusPillClass(row.status)}`;
+    badge.textContent = String(row.status);
+    statusTd.appendChild(badge);
+
+    const durTd = document.createElement('td');
+    durTd.textContent = `${row.durationMs}ms`;
+
+    const outTd = document.createElement('td');
+    outTd.textContent = row.outcome;
+
+    tr.append(timeTd, epTd, statusTd, durTd, outTd);
+    auditBodyEl.appendChild(tr);
+  }
+}
+
+function showResponse(status, body, note = '') {
+  responseStatusEl.textContent = `HTTP ${status}${note ? ` - ${note}` : ''}`;
+  responseStatusEl.className = `pill ${statusPillClass(status)}`;
   responseOutputEl.textContent = JSON.stringify(body, null, 2);
 }
 
@@ -77,11 +137,11 @@ async function refreshHealth() {
   try {
     const res = await fetch('/health');
     const data = await res.json();
-    healthBadge.textContent = `OK (${data.database} · ${data.payment_provider})`;
-    healthBadge.className = 'badge badge-ok';
-  } catch (err) {
-    healthBadge.textContent = 'Health check failed';
-    healthBadge.className = 'badge badge-err';
+    healthBadge.textContent = `Health: ${data.status} (${data.database} / ${data.payment_provider})`;
+    healthBadge.className = `pill ${res.ok ? 'pill-ok' : 'pill-err'}`;
+  } catch (_) {
+    healthBadge.textContent = 'Health: unreachable';
+    healthBadge.className = 'pill pill-err';
   }
 }
 
@@ -98,8 +158,8 @@ async function refreshUsage() {
 
   planNameEl.textContent = data.plan.name;
   tenantStatusEl.textContent = data.status;
-  tenantStatusEl.className = `badge ${data.status === 'active' ? 'badge-ok' : 'badge-err'}`;
-  tenantMetaEl.textContent = `${data.name} (${data.billing_month})`;
+  tenantStatusEl.className = `pill ${data.status === 'active' ? 'pill-ok' : 'pill-err'}`;
+  tenantMetaEl.textContent = `${data.name} | ${data.billing_month}`;
 
   apiUsedEl.textContent = data.api_calls.used.toLocaleString();
   apiLimitEl.textContent = data.api_calls.limit.toLocaleString();
@@ -110,7 +170,7 @@ async function refreshUsage() {
   tokensLimitEl.textContent = data.ai_tokens.limit.toLocaleString();
   setProgressBar(tokensBarEl, data.ai_tokens.used, data.ai_tokens.limit);
   const b = data.ai_tokens.breakdown;
-  tokensBreakdownEl.textContent = `Input: ${b.input_tokens} · Cached: ${b.cached_input_tokens} · Output: ${b.output_tokens} · Reasoning: ${b.reasoning_tokens}`;
+  tokensBreakdownEl.textContent = `in: ${b.input_tokens} | cached: ${b.cached_input_tokens} | out: ${b.output_tokens} | reason: ${b.reasoning_tokens}`;
 
   costInrEl.textContent = data.cost.cost_inr;
   costPaiseEl.textContent = data.cost.cost_paise;
@@ -128,6 +188,7 @@ async function sendGenerate() {
     reasoning_tokens: Number(reasoningTokensInput.value),
   };
 
+  const startedAt = performance.now();
   const res = await fetch('/generate', {
     method: 'POST',
     headers: {
@@ -137,9 +198,28 @@ async function sendGenerate() {
     },
     body: JSON.stringify(payload),
   });
+  const durationMs = Math.round(performance.now() - startedAt);
   const data = await res.json();
-  const note = data.idempotent_replay ? 'Idempotent Replay' : res.headers.get('retry-after') ? `Retry-After: ${res.headers.get('retry-after')}s` : '';
+
+  let outcome = 'recorded';
+  if (data.idempotent_replay) {
+    outcome = 'idempotent replay';
+  } else if (res.status === 429) {
+    outcome = 'quota exceeded';
+  } else if (res.status === 402) {
+    outcome = 'payment required';
+  } else if (!res.ok) {
+    outcome = 'rejected';
+  }
+
+  const note = data.idempotent_replay
+    ? 'idempotent replay'
+    : res.headers.get('retry-after')
+    ? `Retry-After: ${res.headers.get('retry-after')}s`
+    : '';
+
   showResponse(res.status, data, note);
+  appendAuditRow({ endpoint: 'POST /generate', status: res.status, durationMs, outcome });
   await refreshUsage();
 }
 
@@ -152,9 +232,7 @@ newKeyBtn.addEventListener('click', () => {
   idemInput.value = generateIdempotencyKey();
 });
 
-retrySameBtn.addEventListener('click', async () => {
-  await sendGenerate();
-});
+retrySameBtn.addEventListener('click', sendGenerate);
 
 presetBoundaryBtn.addEventListener('click', () => {
   apiCallsInput.value = 999;
@@ -163,9 +241,21 @@ presetBoundaryBtn.addEventListener('click', () => {
   outputTokensInput.value = 0;
   reasoningTokensInput.value = 0;
   idemInput.value = generateIdempotencyKey();
+  updateCostPreview();
 });
 
+for (const inputEl of [
+  apiCallsInput,
+  inputTokensInput,
+  cachedTokensInput,
+  outputTokensInput,
+  reasoningTokensInput,
+]) {
+  inputEl.addEventListener('input', updateCostPreview);
+}
+
 checkoutBtn.addEventListener('click', async () => {
+  const startedAt = performance.now();
   const res = await fetch('/billing/checkout', {
     method: 'POST',
     headers: {
@@ -174,18 +264,26 @@ checkoutBtn.addEventListener('click', async () => {
     },
     body: JSON.stringify({ plan_id: 'pro' }),
   });
+  const durationMs = Math.round(performance.now() - startedAt);
   const data = await res.json();
   if (res.ok) {
     lastSubscriptionId = data.subscription_id;
-    checkoutInfoEl.textContent = `Checkout (${data.mode}): ${data.subscription_id} -> ${data.checkout_url}`;
+    checkoutInfoEl.textContent = `${data.mode}: ${data.subscription_id} | ${data.checkout_url}`;
   }
   showResponse(res.status, data);
+  appendAuditRow({
+    endpoint: 'POST /billing/checkout',
+    status: res.status,
+    durationMs,
+    outcome: res.ok ? 'session created' : 'error',
+  });
 });
 
 async function triggerDemoWebhook(eventType, reuseEventId = false) {
   if (!reuseEventId) {
     lastWebhookEventId = `evt_demo_${Date.now()}`;
   }
+  const startedAt = performance.now();
   const res = await fetch('/billing/demo-webhook', {
     method: 'POST',
     headers: {
@@ -198,8 +296,17 @@ async function triggerDemoWebhook(eventType, reuseEventId = false) {
       subscription_id: lastSubscriptionId || 'sub_test_demo',
     }),
   });
+  const durationMs = Math.round(performance.now() - startedAt);
   const data = await res.json();
-  showResponse(res.status, data, data.duplicate ? 'Duplicate Ignored' : 'Webhook Processed');
+  const outcome = data.duplicate ? 'duplicate ignored' : eventType;
+
+  showResponse(res.status, data, outcome);
+  appendAuditRow({
+    endpoint: 'POST /webhooks/razorpay',
+    status: res.status,
+    durationMs,
+    outcome,
+  });
   await refreshUsage();
 }
 
@@ -208,6 +315,7 @@ webhookReplayBtn.addEventListener('click', () => triggerDemoWebhook('subscriptio
 webhookCancelBtn.addEventListener('click', () => triggerDemoWebhook('subscription.cancelled', false));
 
 webhookForgedBtn.addEventListener('click', async () => {
+  const startedAt = performance.now();
   const res = await fetch('/webhooks/razorpay', {
     method: 'POST',
     headers: {
@@ -226,9 +334,21 @@ webhookForgedBtn.addEventListener('click', async () => {
       },
     }),
   });
+  const durationMs = Math.round(performance.now() - startedAt);
   const data = await res.json();
-  showResponse(res.status, data, 'Forged Signature Rejected');
+  showResponse(res.status, data, 'forged signature rejected');
+  appendAuditRow({
+    endpoint: 'POST /webhooks/razorpay',
+    status: res.status,
+    durationMs,
+    outcome: 'invalid signature',
+  });
   await refreshUsage();
+});
+
+clearLogBtn.addEventListener('click', () => {
+  auditRows.length = 0;
+  auditBodyEl.innerHTML = '<tr><td colspan="5" class="empty-row">No requests recorded yet.</td></tr>';
 });
 
 tenantSelect.addEventListener('change', refreshUsage);
@@ -238,5 +358,6 @@ refreshBtn.addEventListener('click', async () => {
 });
 
 idemInput.value = generateIdempotencyKey();
+updateCostPreview();
 refreshHealth();
 refreshUsage();
