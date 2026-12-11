@@ -33,6 +33,21 @@ function createApp(db, options = {}) {
     return next(err);
   });
 
+  app.get('/', (req, res) => {
+    res.status(200).json({
+      name: 'Usage Metering & Billing Engine',
+      version: '1.0.0',
+      payment_provider: process.env.PAYMENT_PROVIDER || 'razorpay',
+      endpoints: [
+        'GET /health',
+        'POST /generate',
+        'GET /usage',
+        'POST /billing/checkout',
+        'POST /webhooks/razorpay',
+      ],
+    });
+  });
+
   app.get('/health', async (req, res) => {
     try {
       await db.query('SELECT 1 AS ok');
